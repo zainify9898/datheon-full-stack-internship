@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Task Manager — Datheon Task 4 | Muhammad Zain Ul Islam</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { darkMode: 'class' };
+  try {
+    var savedTheme = localStorage.getItem('datheon-task4-theme');
+    if (savedTheme === 'light') { document.documentElement.classList.remove('dark'); }
+  } catch (e) {}
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .task-text.completed { text-decoration: line-through; opacity: 0.55; }
+</style>
+</head>
+<body class="bg-white text-gray-900 dark:bg-black dark:text-gray-100 min-h-screen transition-colors">
+<div id="root"></div>
+<script type="module" src="/src/main.jsx"></script>
+</body>
+</html>

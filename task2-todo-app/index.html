@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>To-Do List — Datheon Task 2 | Muhammad Zain Ul Islam</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = { darkMode: 'class' };
+  // Apply saved theme before first paint to avoid a flash
+  try {
+    var savedTheme = localStorage.getItem('datheon-todo-theme');
+    if (savedTheme === 'light') { document.documentElement.classList.remove('dark'); }
+  } catch (e) {}
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .dragging { opacity: 0.4; }
+  .drop-target { outline: 2px dashed #0099FF; outline-offset: -2px; }
+  .task-text.completed { text-decoration: line-through; opacity: 0.55; }
+  input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+</style>
+</head>
+<body class="bg-white text-gray-900 dark:bg-black dark:text-gray-100 min-h-screen transition-colors">
+<header class="sticky top-0 z-10 border-b border-gray-200 dark:border-gray-800 bg-white/90 dark:bg-black/90 backdrop-blur">
+  <div class="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">To-Do List</h1>
+      <p class="text-xs sm:text-sm text-gray-500 dark:text-gray-400">Datheon Task 2 &middot; Muhammad Zain Ul Islam</p>
+    </div>
+    <button id="themeToggle" type="button" aria-label="Toggle dark / light mode"
+      class="px-3 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-sm hover:border-[#0099FF] focus:outline-none focus:ring-2 focus:ring-[#0099FF]">🌙 Dark</button>
+  </div>
+</header>
+
+<main class="max-w-3xl mx-auto px-4 py-6 sm:py-8">
+  <p class="text-sm text-gray-500 dark:text-gray-400 mb-6">Add tasks, set a priority and due date, filter, search, sort, and drag to reorder. Tasks are saved in your browser (localStorage) — nothing is sent to a server.</p>
+
+  <!-- Add task form -->
+  <form id="addForm" class="bg-gray-50 dark:bg-[#111111] border border-gray-200 dark:border-gray-800 rounded-xl p-4 sm:p-5 mb-6" novalidate>
+    <label for="taskInput" class="block text-sm font-medium mb-1">New task</label>
+    <input id="taskInput" type="text" placeholder="e.g. Finish Datheon Task 2" maxlength="200" autocomplete="off"
+      class="w-full px-3 py-2 rounded-lg bg-white dark:bg-black border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-[#0099FF] mb-3">
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label for="dueInput" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Due date</label>
+        <input id="dueInput" type="date"
+          class="w-full px-3 py-2 rounded-lg bg-white dark:bg-black border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-[#0099FF]">
+      </div>
+      <div>
+        <label for="priorityInput" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Priority</label>
+        <select id="priorityInput"
+          class="w-full px-3 py-2 rounded-lg bg-white dark:bg-black border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-[#0099FF]">
+          <option value="Medium" selected>Medium</option>
+          <option value="High">High</option>
+          <option value="Low">Low</option>
+        </select>
+      </div>
+      <div class="flex items-end">
+        <button type="submit"
+          class="w-full px-4 py-2 rounded-lg bg-[#0099FF] text-white font-medium hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[#0099FF] focus:ring-offset-2">Add task</button>
+      </div>
+    </div>
+    <p id="formError" class="hidden text-sm text-red-600 dark:text-red-400 mt-2" role="alert">Please enter a task before adding it.</p>
+  </form>
+
+  <!-- Controls: search, filters, sort -->
+  <div class="bg-gray-50 dark:bg-[#111111] border border-gray-200 dark:border-gray-800 rounded-xl p-4 mb-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+      <div>
+        <label for="searchInput" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Search</label>
+        <input id="searchInput" type="search" placeholder="Search tasks…" autocomplete="off"
+          class="w-full px-3 py-2 rounded-lg bg-white dark:bg-black border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-[#0099FF]">
+      </div>
+      <div>
+        <label for="sortSelect" class="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">Sort</label>
+        <select id="sortSelect"
+          class="w-full px-3 py-2 rounded-lg bg-white dark:bg-black border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-[#0099FF]">
+          <option value="manual" selected>My order (drag to reorder)</option>
+          <option value="due">Due date (earliest first)</option>
+          <option value="priority">Priority (High first)</option>
+          <option value="created">Newest first</option>
+        </select>
+      </div>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-xs font-medium text-gray-500 dark:text-gray-400 mr-1">Status:</span>
+      <div class="flex gap-2" role="group" aria-label="Filter by status">
+        <button type="button" data-status="all" class="status-btn px-3 py-1.5 rounded-full text-sm border border-[#0099FF] bg-[#0099FF] text-white">All</button>
+        <button type="button" data-status="active" class="status-btn px-3 py-1.5 rounded-full text-sm border border-gray-300 dark:border-gray-700">Active</button>
+        <button type="button" data-status="completed" class="status-btn px-3 py-1.5 rounded-full text-sm border border-gray-300 dark:border-gray-700">Completed</button>
+      </div>
+      <label for="priorityFilter" class="sr-only">Filter by priority</label>
+      <select id="priorityFilter"
+        class="ml-auto px-3 py-1.5 rounded-full text-sm bg-white dark:bg-black border border-gray-300 dark:border-gray-700 focus:outline-none focus:ring-2 focus:ring-[#0099FF]">
+        <option value="all" selected>All priorities</option>
+        <option value="High">High only</option>
+        <option value="Medium">Medium only</option>
+        <option value="Low">Low only</option>
+      </select>
+    </div>
+    <p id="sortNote" class="hidden text-xs text-gray-500 dark:text-gray-400 mt-2">Drag-and-drop is paused while sorting by due date, priority or newest — switch back to “My order” to reorder.</p>
+  </div>
+
+  <!-- Stats -->
+  <div class="flex flex-wrap gap-4 text-sm text-gray-600 dark:text-gray-300 mb-3" aria-live="polite">
+    <span><strong id="countTotal">0</strong> total</span>
+    <span><strong id="countActive">0</strong> active</span>
+    <span><strong id="countCompleted">0</strong> completed</span>
+    <button id="clearCompleted" type="button" class="ml-auto text-sm text-red-600 dark:text-red-400 hover:underline">Clear completed</button>
+  </div>
+
+  <!-- Task list -->
+  <ul id="taskList" class="space-y-3" aria-label="Task list"></ul>
+  <p id="emptyState" class="hidden text-center text-gray-500 dark:text-gray-400 py-10 border border-dashed border-gray-300 dark:border-gray-700 rounded-xl">No tasks match — add one above, or clear the search / filters.</p>
+  <p class="text-xs text-gray-400 dark:text-gray-500 mt-6">Drag a task by its handle (⋮⋮) to reorder it. Example tasks below are just starters — delete any you don’t need.</p>
+</main>
+
+<footer class="max-w-3xl mx-auto px-4 pb-8 text-xs text-gray-400 dark:text-gray-500">
+  Datheon Task 2 — Interactive JavaScript Application. Frontend only: tasks are stored in this browser’s localStorage. No account, no backend, nothing is uploaded.
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var STORAGE_KEY = 'datheon-todo-tasks-v1';
+  var THEME_KEY = 'datheon-todo-theme';
+  var PRIORITY_RANK = { High: 0, Medium: 1, Low: 2 };
+
+  var defaultTasks = [
+    { id: 'example-1', text: 'Example: Finish CodeAlpha submission', due: '2026-12-20', priority: 'High', completed: false, created: 1, example: true },
+    { id: 'example-2', text: 'Example: Review Datheon Task 1 portfolio', due: '', priority: 'Medium', completed: false, created: 2, example: true },
+    { id: 'example-3', text: 'Example: Prepare Presentation 02', due: '2026-12-18', priority: 'Medium', completed: false, created: 3, example: true }
+  ];
+
+  var tasks = loadTasks();
+  var statusFilter = 'all';
+  var priorityFilter = 'all';
+  var sortMode = 'manual';
+  var searchQuery = '';
+  var dragId = null;
+
+  var listEl = document.getElementById('taskList');
+  var emptyEl = document.getElementById('emptyState');
+  var formEl = document.getElementById('addForm');
+  var inputEl = document.getElementById('taskInput');
+  var dueEl = document.getElementById('dueInput');
+  var priorityEl = document.getElementById('priorityInput');
+  var errorEl = document.getElementById('formError');
+  var searchEl = document.getElementById('searchInput');
+  var sortEl = document.getElementById('sortSelect');
+  var priorityFilterEl = document.getElementById('priorityFilter');
+  var sortNoteEl = document.getElementById('sortNote');
+
+  function loadTasks() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) { return defaultTasks.slice(); }
+      var parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) { return parsed; }
+    } catch (e) {}
+    return defaultTasks.slice();
+  }
+  function saveTasks() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks)); } catch (e) {}
+  }
+  function newId() { return 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function formatDue(due) {
+    if (!due) { return 'No due date'; }
+    var d = new Date(due + 'T00:00:00');
+    if (isNaN(d.getTime())) { return escapeHtml(due); }
+    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  function priorityBadge(p) {
+    var cls = p === 'High' ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+      : p === 'Low' ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300'
+      : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300';
+    return '<span class="text-xs font-medium px-2 py-0.5 rounded-full ' + cls + '">' + p + '</span>';
+  }
+  function getVisibleTasks() {
+    var visible = tasks.filter(function (t) {
+      if (statusFilter === 'active' && t.completed) { return false; }
+      if (statusFilter === 'completed' && !t.completed) { return false; }
+      if (priorityFilter !== 'all' && t.priority !== priorityFilter) { return false; }
+      if (searchQuery && t.text.toLowerCase().indexOf(searchQuery) === -1) { return false; }
+      return true;
+    });
+    if (sortMode === 'due') {
+      visible.sort(function (a, b) {
+        if (!a.due && !b.due) { return 0; }
+        if (!a.due) { return 1; }
+        if (!b.due) { return -1; }
+        return a.due < b.due ? -1 : (a.due > b.due ? 1 : 0);
+      });
+    } else if (sortMode === 'priority') {
+      visible.sort(function (a, b) { return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]; });
+    } else if (sortMode === 'created') {
+      visible.sort(function (a, b) { return b.created - a.created; });
+    }
+    return visible;
+  }
+  function render() {
+    var visible = getVisibleTasks();
+    var total = tasks.length;
+    var completedCount = tasks.filter(function (t) { return t.completed; }).length;
+    document.getElementById('countTotal').textContent = total;
+    document.getElementById('countActive').textContent = total - completedCount;
+    document.getElementById('countCompleted').textContent = completedCount;
+    emptyEl.classList.toggle('hidden', visible.length !== 0);
+    sortNoteEl.classList.toggle('hidden', sortMode === 'manual');
+    var canDrag = sortMode === 'manual';
+    listEl.innerHTML = visible.map(function (t) {
+      var exampleTag = t.example ? '<span class="text-xs px-2 py-0.5 rounded-full bg-gray-200 dark:bg-gray-800 text-gray-600 dark:text-gray-300">Example</span>' : '';
+      return '<li draggable="' + (canDrag ? 'true' : 'false') + '" data-id="' + t.id + '"'
+        + ' class="flex items-start gap-3 bg-gray-50 dark:bg-[#111111] border border-gray-200 dark:border-gray-800 rounded-xl p-4">'
+        + '<span class="cursor-grab select-none text-gray-400 pt-0.5" title="Drag to reorder" aria-hidden="true">⋮⋮</span>'
+        + '<input type="checkbox" data-action="toggle" ' + (t.completed ? 'checked' : '') + ' aria-label="Mark complete"'
+        + ' class="mt-1 h-5 w-5 accent-[#0099FF] cursor-pointer shrink-0">'
+        + '<div class="flex-1 min-w-0">'
+        + '<span class="task-text block break-words ' + (t.completed ? 'completed' : '') + '">' + escapeHtml(t.text) + '</span>'
+        + '<span class="block text-xs text-gray-500 dark:text-gray-400 mt-1">Due: ' + formatDue(t.due) + '</span>'
+        + '<span class="flex gap-2 mt-2">' + priorityBadge(t.priority) + exampleTag + '</span>'
+        + '</div>'
+        + '<span class="flex flex-col sm:flex-row gap-2 shrink-0">'
+        + '<button type="button" data-action="edit" class="text-sm px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-700 hover:border-[#0099FF]">Edit</button>'
+        + '<button type="button" data-action="delete" class="text-sm px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-700 text-red-600 dark:text-red-400 hover:border-red-500">Delete</button>'
+        + '</span></li>';
+    }).join('');
+  }
+  function addTask(text, due, priority) {
+    tasks.push({ id: newId(), text: text, due: due || '', priority: priority || 'Medium', completed: false, created: Date.now(), example: false });
+    saveTasks();
+    render();
+  }
+  function startEdit(li, task) {
+    var textSpan = li.querySelector('.task-text');
+    var editInput = document.createElement('input');
+    editInput.type = 'text';
+    editInput.value = task.text;
+    editInput.maxLength = 200;
+    editInput.className = 'w-full px-2 py-1 rounded-lg bg-white dark:bg-black border border-[#0099FF] focus:outline-none';
+    editInput.setAttribute('aria-label', 'Edit task');
+    textSpan.replaceWith(editInput);
+    editInput.focus();
+    editInput.select();
+    var done = false;
+    function finish(save) {
+      if (done) { return; }
+      done = true;
+      if (save && editInput.value.trim()) { task.text = editInput.value.trim(); saveTasks(); }
+      render();
+    }
+    editInput.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { finish(true); }
+      if (e.key === 'Escape') { finish(false); }
+    });
+    editInput.addEventListener('blur', function () { finish(true); });
+  }
+
+  formEl.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = inputEl.value.trim();
+    if (!text) {
+      errorEl.classList.remove('hidden');
+      inputEl.focus();
+      return;
+    }
+    errorEl.classList.add('hidden');
+    addTask(text, dueEl.value, priorityEl.value);
+    inputEl.value = '';
+    dueEl.value = '';
+    priorityEl.value = 'Medium';
+    inputEl.focus();
+  });
+  inputEl.addEventListener('input', function () { errorEl.classList.add('hidden'); });
+
+  searchEl.addEventListener('input', function () { searchQuery = searchEl.value.trim().toLowerCase(); render(); });
+  sortEl.addEventListener('change', function () { sortMode = sortEl.value; render(); });
+  priorityFilterEl.addEventListener('change', function () { priorityFilter = priorityFilterEl.value; render(); });
+  document.querySelectorAll('.status-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      statusFilter = btn.getAttribute('data-status');
+      document.querySelectorAll('.status-btn').forEach(function (b) {
+        var active = b === btn;
+        b.classList.toggle('bg-[#0099FF]', active);
+        b.classList.toggle('text-white', active);
+        b.classList.toggle('border-[#0099FF]', active);
+      });
+      render();
+    });
+  });
+  document.getElementById('clearCompleted').addEventListener('click', function () {
+    tasks = tasks.filter(function (t) { return !t.completed; });
+    saveTasks();
+    render();
+  });
+
+  listEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-action]');
+    if (!btn) { return; }
+    var li = e.target.closest('li[data-id]');
+    if (!li) { return; }
+    var task = tasks.find(function (t) { return t.id === li.getAttribute('data-id'); });
+    if (!task) { return; }
+    var action = btn.getAttribute('data-action');
+    if (action === 'delete') {
+      tasks = tasks.filter(function (t) { return t.id !== task.id; });
+      saveTasks();
+      render();
+    } else if (action === 'edit') {
+      startEdit(li, task);
+    }
+  });
+  listEl.addEventListener('change', function (e) {
+    var box = e.target.closest('input[data-action="toggle"]');
+    if (!box) { return; }
+    var li = e.target.closest('li[data-id]');
+    var task = tasks.find(function (t) { return t.id === li.getAttribute('data-id'); });
+    if (!task) { return; }
+    task.completed = box.checked;
+    saveTasks();
+    render();
+  });
+
+  // Drag-and-drop reordering (manual order only)
+  listEl.addEventListener('dragstart', function (e) {
+    var li = e.target.closest('li[data-id]');
+    if (!li || sortMode !== 'manual') { e.preventDefault(); return; }
+    dragId = li.getAttribute('data-id');
+    li.classList.add('dragging');
+    try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); } catch (err) {}
+  });
+  listEl.addEventListener('dragend', function () {
+    dragId = null;
+    document.querySelectorAll('#taskList li').forEach(function (li) { li.classList.remove('dragging', 'drop-target'); });
+  });
+  listEl.addEventListener('dragover', function (e) {
+    if (!dragId || sortMode !== 'manual') { return; }
+    e.preventDefault();
+    var li = e.target.closest('li[data-id]');
+    document.querySelectorAll('#taskList li').forEach(function (x) { x.classList.remove('drop-target'); });
+    if (li) { li.classList.add('drop-target'); }
+  });
+  listEl.addEventListener('drop', function (e) {
+    if (!dragId || sortMode !== 'manual') { return; }
+    e.preventDefault();
+    var targetLi = e.target.closest('li[data-id]');
+    if (!targetLi) { return; }
+    var targetId = targetLi.getAttribute('data-id');
+    if (targetId === dragId) { return; }
+    var fromIndex = tasks.findIndex(function (t) { return t.id === dragId; });
+    var toIndex = tasks.findIndex(function (t) { return t.id === targetId; });
+    if (fromIndex === -1 || toIndex === -1) { return; }
+    var moved = tasks.splice(fromIndex, 1)[0];
+    tasks.splice(toIndex, 0, moved);
+    saveTasks();
+    render();
+  });
+
+  // Theme toggle (dark default, light available)
+  var themeBtn = document.getElementById('themeToggle');
+  function updateThemeBtn() {
+    var dark = document.documentElement.classList.contains('dark');
+    themeBtn.textContent = dark ? '🌙 Dark' : '☀️ Light';
+  }
+  themeBtn.addEventListener('click', function () {
+    var dark = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (e) {}
+    updateThemeBtn();
+  });
+  updateThemeBtn();
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Live Weather App — Datheon Task 3. Search any city, see current weather and a 5-day forecast via the OpenWeatherMap API. Built by Muhammad Zain Ul Islam.">
+<title>Live Weather — Datheon Task 3 | Muhammad Zain Ul Islam</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: {
+      extend: {
+        colors: { void: '#000000', panel: '#111111', accent: '#0099FF' },
+        fontFamily: {
+          sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+          mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+        }
+      }
+    }
+  };
+  // Apply saved theme before first paint to avoid a flash (dark is the default)
+  try {
+    if (localStorage.getItem('datheon-weather-theme') === 'light') {
+      document.documentElement.classList.remove('dark');
+    }
+  } catch (e) {}
+</script>
+<style>
+  html { scroll-behavior: smooth; }
+  body { font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  ::selection { background: #0099FF; color: #fff; }
+  :focus-visible { outline: 2px solid #0099FF; outline-offset: 2px; }
+  .spinner {
+    width: 1.25rem; height: 1.25rem; border-radius: 9999px;
+    border: 3px solid rgba(0, 153, 255, 0.25); border-top-color: #0099FF;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="bg-white text-neutral-900 dark:bg-void dark:text-neutral-100 min-h-screen transition-colors antialiased">
+
+<header class="sticky top-0 z-10 border-b border-neutral-200 dark:border-neutral-800 bg-white/90 dark:bg-void/90 backdrop-blur">
+  <div class="max-w-3xl mx-auto px-4 py-4 flex items-center justify-between gap-3">
+    <div>
+      <h1 class="text-xl sm:text-2xl font-bold tracking-tight">Live Weather</h1>
+      <p class="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400">Datheon Task 3 &middot; Muhammad Zain Ul Islam</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <!-- °C / °F unit toggle -->
+      <div class="flex rounded-lg border border-neutral-300 dark:border-neutral-700 overflow-hidden" role="group" aria-label="Temperature unit">
+        <button id="unitC" type="button" class="px-3 py-2 text-sm font-semibold bg-accent text-white">&deg;C</button>
+        <button id="unitF" type="button" class="px-3 py-2 text-sm font-semibold hover:text-accent">&deg;F</button>
+      </div>
+      <button id="themeToggle" type="button" aria-label="Toggle dark / light mode"
+        class="px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-sm hover:border-accent focus:outline-none focus:ring-2 focus:ring-accent">&#127769; Dark</button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-3xl mx-auto px-4 py-6 sm:py-8">
+  <p class="text-sm text-neutral-500 dark:text-neutral-400 mb-6">
+    Search any city for live weather from OpenWeatherMap, or use your current location.
+    Favourite cities are saved in this browser (localStorage) &mdash; nothing is sent anywhere except to OpenWeatherMap.
+  </p>
+
+  <!-- ============ API key card (shown until a key is saved) ============ -->
+  <section id="keyCard" class="rounded-xl border border-accent/60 bg-blue-50 dark:bg-panel p-4 sm:p-5 mb-6">
+    <h2 class="font-semibold text-sm sm:text-base">Add your OpenWeatherMap API key</h2>
+    <p class="mt-1 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+      Live weather needs a free API key. Get one at
+      <a class="text-accent hover:underline font-medium" href="https://openweathermap.org/api" target="_blank" rel="noopener">openweathermap.org/api</a>
+      (sign up free, then copy the key from your account page), and paste it below.
+      The key is stored only in this browser&rsquo;s localStorage.
+    </p>
+    <form id="keyForm" class="mt-3 flex flex-col sm:flex-row gap-2" novalidate>
+      <label for="keyInput" class="sr-only">OpenWeatherMap API key</label>
+      <input id="keyInput" type="text" placeholder="Paste your API key here" autocomplete="off" spellcheck="false"
+        class="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-void border border-neutral-300 dark:border-neutral-700 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-accent">
+      <button type="submit"
+        class="px-4 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent">Save key</button>
+    </form>
+    <p id="keyError" class="hidden text-sm text-red-600 dark:text-red-400 mt-2" role="alert">Please paste an API key first.</p>
+  </section>
+
+  <!-- Key saved note (shown once a key is stored) -->
+  <p id="keySavedNote" class="hidden text-xs text-neutral-500 dark:text-neutral-400 mb-4">
+    API key saved in this browser.
+    <button id="changeKeyBtn" type="button" class="text-accent hover:underline">Change / remove key</button>
+  </p>
+
+  <!-- ============ Search + geolocation ============ -->
+  <form id="searchForm" class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-panel p-4 sm:p-5 mb-4" novalidate>
+    <label for="cityInput" class="block text-sm font-medium mb-1">City</label>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <input id="cityInput" type="text" placeholder="e.g. Sahiwal" autocomplete="off"
+        class="flex-1 px-3 py-2 rounded-lg bg-white dark:bg-void border border-neutral-300 dark:border-neutral-700 focus:outline-none focus:ring-2 focus:ring-accent">
+      <button type="submit"
+        class="px-5 py-2 rounded-lg bg-accent text-white text-sm font-medium hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-accent">Search</button>
+      <button id="geoBtn" type="button"
+        class="px-4 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-sm font-medium hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent">&#128205; My location</button>
+    </div>
+    <p id="searchHint" class="text-xs text-neutral-500 dark:text-neutral-400 mt-2">Tip: press Enter to search. &ldquo;My location&rdquo; asks the browser for permission first.</p>
+  </form>
+
+  <!-- ============ Error / status box ============ -->
+  <div id="statusBox" class="hidden rounded-xl border px-4 py-3 text-sm mb-4" role="alert"></div>
+
+  <!-- ============ Favourite cities ============ -->
+  <section class="mb-6" aria-label="Favourite cities">
+    <h2 class="text-sm font-semibold text-neutral-500 dark:text-neutral-400 mb-2">Favourite cities</h2>
+    <div id="favList" class="flex flex-wrap gap-2"></div>
+    <p class="text-xs text-neutral-400 dark:text-neutral-500 mt-2">Tap a city to load its weather. The star on a loaded city saves it here.</p>
+  </section>
+
+  <!-- ============ Current weather ============ -->
+  <section id="currentCard" class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-panel p-5 sm:p-6 mb-6" aria-live="polite">
+    <div id="currentEmpty">
+      <h2 class="text-lg font-semibold">No weather loaded yet</h2>
+      <p class="mt-1 text-sm leading-relaxed text-neutral-600 dark:text-neutral-300">
+        Add your API key above, then search a city or tap a favourite city &mdash; Sahiwal, Lahore or Islamabad &mdash; to see live weather here.
+      </p>
+    </div>
+    <div id="currentLoading" class="hidden items-center gap-3 py-6">
+      <span class="spinner" aria-hidden="true"></span>
+      <span class="text-sm text-neutral-500 dark:text-neutral-400">Loading live weather&hellip;</span>
+    </div>
+    <div id="currentContent" class="hidden">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-2xl font-bold tracking-tight"><span id="cityName">&mdash;</span><span id="countryName" class="text-base font-medium text-neutral-500 dark:text-neutral-400"></span></h2>
+          <p id="weatherDate" class="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5"></p>
+        </div>
+        <button id="favBtn" type="button" aria-label="Save this city as a favourite"
+          class="px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-sm hover:border-accent hover:text-accent focus:outline-none focus:ring-2 focus:ring-accent">&#9734; Save</button>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-4">
+        <img id="weatherIcon" src="" alt="" class="h-20 w-20 -m-2" />
+        <div>
+          <p class="text-5xl font-extrabold tracking-tight"><span id="tempMain">&mdash;</span><span id="tempUnitLabel" class="text-2xl font-semibold align-top">&deg;C</span></p>
+          <p id="conditionText" class="text-sm text-neutral-600 dark:text-neutral-300 capitalize mt-1"></p>
+        </div>
+      </div>
+      <dl class="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+        <div class="rounded-lg bg-white dark:bg-void border border-neutral-200 dark:border-neutral-800 px-3 py-2">
+          <dt class="text-xs text-neutral-500 dark:text-neutral-400">Feels like</dt>
+          <dd id="feelsLike" class="font-semibold mt-0.5">&mdash;</dd>
+        </div>
+        <div class="rounded-lg bg-white dark:bg-void border border-neutral-200 dark:border-neutral-800 px-3 py-2">
+          <dt class="text-xs text-neutral-500 dark:text-neutral-400">Humidity</dt>
+          <dd id="humidity" class="font-semibold mt-0.5">&mdash;</dd>
+        </div>
+        <div class="rounded-lg bg-white dark:bg-void border border-neutral-200 dark:border-neutral-800 px-3 py-2">
+          <dt class="text-xs text-neutral-500 dark:text-neutral-400">Wind</dt>
+          <dd id="windSpeed" class="font-semibold mt-0.5">&mdash;</dd>
+        </div>
+        <div class="rounded-lg bg-white dark:bg-void border border-neutral-200 dark:border-neutral-800 px-3 py-2">
+          <dt class="text-xs text-neutral-500 dark:text-neutral-400">Pressure</dt>
+          <dd id="pressure" class="font-semibold mt-0.5">&mdash;</dd>
+        </div>
+      </dl>
+      <p id="updatedAt" class="text-xs text-neutral-400 dark:text-neutral-500 mt-4"></p>
+    </div>
+  </section>
+
+  <!-- ============ 5-day forecast ============ -->
+  <section aria-label="5-day forecast">
+    <h2 class="text-lg font-semibold mb-3">5-day forecast</h2>
+    <p id="forecastEmpty" class="text-sm text-neutral-500 dark:text-neutral-400 border border-dashed border-neutral-300 dark:border-neutral-700 rounded-xl px-4 py-6 text-center">
+      The 5-day forecast will appear here once a city is loaded.
+    </p>
+    <div id="forecastGrid" class="hidden grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3"></div>
+  </section>
+</main>
+
+<footer class="max-w-3xl mx-auto px-4 pb-8 text-xs text-neutral-400 dark:text-neutral-500">
+  Datheon Task 3 &mdash; Live Weather App. Data: OpenWeatherMap (api.openweathermap.org). Frontend only:
+  the API key and favourite cities are stored in this browser&rsquo;s localStorage. No account, no backend, nothing is uploaded.
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ------------------------------------------------------------------
+   * API KEY — PUT YOUR OWN FREE KEY HERE (or paste it in the app).
+   * The app ships with NO real key. Get a free key from
+   * https://openweathermap.org/api (sign up, copy the key from your
+   * account page). A key entered in the app is saved to localStorage
+   * and takes priority over this constant.
+   * ------------------------------------------------------------------ */
+  const API_KEY = "YOUR_OPENWEATHERMAP_API_KEY";
+
+  var STORAGE_KEYS = {
+    apiKey: 'datheon-weather-api-key',
+    favourites: 'datheon-weather-favourites-v1',
+    unit: 'datheon-weather-unit',
+    theme: 'datheon-weather-theme'
+  };
+  var DEFAULT_FAVOURITES = ['Sahiwal', 'Lahore', 'Islamabad'];
+  var DEFAULT_CITY = 'Sahiwal';
+  var API_BASE = 'https://api.openweathermap.org/data/2.5';
+
+  var unit = 'C';            // 'C' or 'F' — API is always fetched in metric, converted here
+  var currentCity = null;    // { name, country } of the loaded city
+  var lastCurrent = null;    // last /weather payload (metric)
+  var lastForecast = null;   // last /forecast payload (metric)
+
+  var keyCard = document.getElementById('keyCard');
+  var keySavedNote = document.getElementById('keySavedNote');
+  var keyForm = document.getElementById('keyForm');
+  var keyInput = document.getElementById('keyInput');
+  var keyError = document.getElementById('keyError');
+  var searchForm = document.getElementById('searchForm');
+  var cityInput = document.getElementById('cityInput');
+  var geoBtn = document.getElementById('geoBtn');
+  var statusBox = document.getElementById('statusBox');
+  var favList = document.getElementById('favList');
+  var favBtn = document.getElementById('favBtn');
+  var currentEmpty = document.getElementById('currentEmpty');
+  var currentLoading = document.getElementById('currentLoading');
+  var currentContent = document.getElementById('currentContent');
+  var forecastEmpty = document.getElementById('forecastEmpty');
+  var forecastGrid = document.getElementById('forecastGrid');
+  var unitCBtn = document.getElementById('unitC');
+  var unitFBtn = document.getElementById('unitF');
+  var themeBtn = document.getElementById('themeToggle');
+
+  /* ---------------- storage helpers ---------------- */
+  function readStorage(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+  function writeStorage(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) { /* storage unavailable */ }
+  }
+  function removeStorage(key) {
+    try { localStorage.removeItem(key); } catch (e) { /* storage unavailable */ }
+  }
+
+  function getApiKey() {
+    var saved = readStorage(STORAGE_KEYS.apiKey);
+    if (saved && saved.trim()) { return saved.trim(); }
+    if (API_KEY && API_KEY !== 'YOUR_OPENWEATHERMAP_API_KEY') { return API_KEY.trim(); }
+    return '';
+  }
+  function hasApiKey() { return getApiKey() !== ''; }
+
+  function loadFavourites() {
+    try {
+      var parsed = JSON.parse(readStorage(STORAGE_KEYS.favourites) || 'null');
+      if (Array.isArray(parsed) && parsed.length) { return parsed; }
+    } catch (e) {}
+    return DEFAULT_FAVOURITES.slice();
+  }
+  function saveFavourites(list) {
+    writeStorage(STORAGE_KEYS.favourites, JSON.stringify(list));
+  }
+
+  /* ---------------- small helpers ---------------- */
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function toDisplayTemp(celsius) {
+    return unit === 'F' ? Math.round(celsius * 9 / 5 + 32) : Math.round(celsius);
+  }
+  function showStatus(message, kind) {
+    // kind: 'error' (red) or 'info' (blue)
+    statusBox.textContent = message;
+    statusBox.classList.remove('hidden');
+    var error = kind === 'error';
+    statusBox.className = 'rounded-xl border px-4 py-3 text-sm mb-4 ' + (error
+      ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200'
+      : 'border-accent/60 bg-blue-50 text-blue-900 dark:bg-panel dark:text-blue-200');
+    statusBox.setAttribute('role', 'alert');
+  }
+  function hideStatus() { statusBox.classList.add('hidden'); statusBox.textContent = ''; }
+  function showLoading(show) {
+    currentEmpty.classList.add('hidden');
+    currentContent.classList.add('hidden');
+    currentLoading.classList.toggle('hidden', !show);
+    currentLoading.classList.toggle('flex', show);
+  }
+  function iconUrl(iconCode) {
+    return 'https://openweathermap.org/img/wn/' + iconCode + '@2x.png';
+  }
+
+  /* ---------------- favourites UI ---------------- */
+  function renderFavourites() {
+    var favs = loadFavourites();
+    favList.innerHTML = favs.map(function (city) {
+      var active = currentCity && currentCity.name.toLowerCase() === city.toLowerCase();
+      return '<span class="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm '
+        + (active ? 'border-accent bg-accent text-white' : 'border-neutral-300 dark:border-neutral-700')
+        + '"><button type="button" data-fav="' + escapeHtml(city) + '" class="font-medium hover:underline">'
+        + escapeHtml(city) + '</button>'
+        + '<button type="button" data-remove-fav="' + escapeHtml(city) + '" aria-label="Remove ' + escapeHtml(city) + ' from favourites"'
+        + ' class="ml-1 rounded-full px-1 leading-none hover:text-red-500" title="Remove">&times;</button></span>';
+    }).join('') || '<span class="text-sm text-neutral-500 dark:text-neutral-400">No favourites yet — save a city with the star button.</span>';
+    syncFavButton();
+  }
+  function syncFavButton() {
+    if (!currentCity) { favBtn.innerHTML = '&#9734; Save'; return; }
+    var isFav = loadFavourites().some(function (c) { return c.toLowerCase() === currentCity.name.toLowerCase(); });
+    favBtn.innerHTML = isFav ? '&#9733; Saved' : '&#9734; Save';
+    favBtn.setAttribute('aria-label', isFav ? 'This city is saved as a favourite' : 'Save this city as a favourite');
+  }
+  favList.addEventListener('click', function (e) {
+    var loadBtn = e.target.closest('[data-fav]');
+    var removeBtn = e.target.closest('[data-remove-fav]');
+    if (removeBtn) {
+      var city = removeBtn.getAttribute('data-remove-fav');
+      saveFavourites(loadFavourites().filter(function (c) { return c.toLowerCase() !== city.toLowerCase(); }));
+      renderFavourites();
+      return;
+    }
+    if (loadBtn) { loadCity(loadBtn.getAttribute('data-fav')); }
+  });
+  favBtn.addEventListener('click', function () {
+    if (!currentCity) { return; }
+    var favs = loadFavourites();
+    var name = currentCity.name;
+    if (favs.some(function (c) { return c.toLowerCase() === name.toLowerCase(); })) {
+      saveFavourites(favs.filter(function (c) { return c.toLowerCase() !== name.toLowerCase(); }));
+    } else {
+      favs.push(name);
+      saveFavourites(favs);
+    }
+    renderFavourites();
+  });
+
+  /* ---------------- rendering ---------------- */
+  function renderCurrent() {
+    if (!lastCurrent) { return; }
+    var w = lastCurrent;
+    var cond = (w.weather && w.weather[0]) || {};
+    document.getElementById('cityName').textContent = w.name || '';
+    document.getElementById('countryName').textContent = (w.sys && w.sys.country) ? ', ' + w.sys.country : '';
+    document.getElementById('weatherDate').textContent = new Date((w.dt || 0) * 1000)
+      .toLocaleString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    document.getElementById('tempMain').textContent = toDisplayTemp(w.main.temp);
+    document.getElementById('tempUnitLabel').textContent = unit === 'F' ? '°F' : '°C';
+    document.getElementById('conditionText').textContent = cond.description || '';
+    var icon = document.getElementById('weatherIcon');
+    icon.src = cond.icon ? iconUrl(cond.icon) : '';
+    icon.alt = cond.description || 'Weather condition icon';
+    document.getElementById('feelsLike').textContent = toDisplayTemp(w.main.feels_like) + '°' + unit;
+    document.getElementById('humidity').textContent = w.main.humidity + '%';
+    document.getElementById('windSpeed').textContent = Math.round(w.wind.speed * 3.6) + ' km/h';
+    document.getElementById('pressure').textContent = w.main.pressure + ' hPa';
+    document.getElementById('updatedAt').textContent = 'Last updated ' + new Date().toLocaleTimeString();
+    currentEmpty.classList.add('hidden');
+    currentLoading.classList.add('hidden');
+    currentLoading.classList.remove('flex');
+    currentContent.classList.remove('hidden');
+  }
+
+  function renderForecast() {
+    if (!lastForecast || !Array.isArray(lastForecast.list)) {
+      forecastEmpty.classList.remove('hidden');
+      forecastGrid.classList.add('hidden');
+      return;
+    }
+    // Group the 3-hourly entries by calendar date, then pick one
+    // representative entry per day (closest to midday) with that day's high/low.
+    var days = {};
+    var order = [];
+    lastForecast.list.forEach(function (entry) {
+      var date = entry.dt_txt.slice(0, 10);
+      if (!days[date]) { days[date] = []; order.push(date); }
+      days[date].push(entry);
+    });
+    var today = new Date().toISOString().slice(0, 10);
+    var picked = order.filter(function (d) { return d !== today; }).slice(0, 5);
+    if (picked.length < 5) {
+      order.forEach(function (d) { if (picked.length < 5 && picked.indexOf(d) === -1) { picked.push(d); } });
+    }
+    var cards = picked.map(function (date) {
+      var entries = days[date];
+      var best = entries.reduce(function (a, b) {
+        var hourA = Math.abs(parseInt(a.dt_txt.slice(11, 13), 10) - 12);
+        var hourB = Math.abs(parseInt(b.dt_txt.slice(11, 13), 10) - 12);
+        return hourB < hourA ? b : a;
+      });
+      var hi = Math.max.apply(null, entries.map(function (x) { return x.main.temp_max; }));
+      var lo = Math.min.apply(null, entries.map(function (x) { return x.main.temp_min; }));
+      var cond = (best.weather && best.weather[0]) || {};
+      var dayName = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+      var dateLabel = new Date(date + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      return '<article class="rounded-xl border border-neutral-200 dark:border-neutral-800 bg-neutral-50 dark:bg-panel p-4 text-center">'
+        + '<h3 class="font-semibold">' + dayName + '</h3>'
+        + '<p class="text-xs text-neutral-500 dark:text-neutral-400">' + dateLabel + '</p>'
+        + '<img src="' + (cond.icon ? iconUrl(cond.icon) : '') + '" alt="' + escapeHtml(cond.description || '') + '" class="h-14 w-14 mx-auto" loading="lazy">'
+        + '<p class="text-sm capitalize text-neutral-600 dark:text-neutral-300">' + escapeHtml(cond.description || '') + '</p>'
+        + '<p class="mt-2 font-semibold">' + toDisplayTemp(hi) + '&deg;' + unit + ' <span class="font-normal text-neutral-500 dark:text-neutral-400">/ ' + toDisplayTemp(lo) + '&deg;' + unit + '</span></p>'
+        + '</article>';
+    }).join('');
+    forecastGrid.innerHTML = cards;
+    forecastEmpty.classList.add('hidden');
+    forecastGrid.classList.remove('hidden');
+  }
+
+  function renderAll() { renderCurrent(); renderForecast(); renderFavourites(); }
+
+  /* ---------------- API calls ---------------- */
+  function apiUrl(path, params) {
+    var url = API_BASE + path + '?appid=' + encodeURIComponent(getApiKey()) + '&units=metric';
+    Object.keys(params).forEach(function (k) { url += '&' + k + '=' + encodeURIComponent(params[k]); });
+    return url;
+  }
+  function fetchJson(url) {
+    return fetch(url).then(function (resp) {
+      return resp.json().then(function (data) {
+        if (!resp.ok) {
+          var err = new Error((data && data.message) || ('Request failed (' + resp.status + ')'));
+          err.status = resp.status;
+          throw err;
+        }
+        return data;
+      });
+    });
+  }
+  function handleApiError(err) {
+    showLoading(false);
+    currentContent.classList.add('hidden');
+    if (err && err.status === 401) {
+      showStatus('Your API key is invalid or not activated yet. Check the key (new free keys can take up to a couple of hours to activate) and save it again.', 'error');
+    } else if (err && err.status === 404) {
+      showStatus('City not found. Check the spelling and try again — e.g. "Sahiwal", "Lahore", "Islamabad".', 'error');
+    } else if (err && err.status === 429) {
+      showStatus('OpenWeatherMap says too many requests — the free plan has a rate limit. Please wait a minute and try again.', 'error');
+    } else {
+      showStatus('Could not reach OpenWeatherMap. Check your internet connection and try again.', 'error');
+    }
+  }
+
+  function loadWeather(params) {
+    if (!hasApiKey()) {
+      showStatus('Add your OpenWeatherMap API key above first — live weather needs it. The key is free from openweathermap.org.', 'info');
+      keyCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      keyInput.focus();
+      return;
+    }
+    hideStatus();
+    showLoading(true);
+    Promise.all([fetchJson(apiUrl('/weather', params)), fetchJson(apiUrl('/forecast', params))])
+      .then(function (results) {
+        lastCurrent = results[0];
+        lastForecast = results[1];
+        currentCity = { name: lastCurrent.name, country: (lastCurrent.sys && lastCurrent.sys.country) || '' };
+        renderAll();
+      })
+      .catch(handleApiError);
+  }
+  function loadCity(city) {
+    cityInput.value = city;
+    loadWeather({ q: city });
+  }
+  function loadByCoords(lat, lon) {
+    loadWeather({ lat: lat, lon: lon });
+  }
+
+  /* ---------------- events ---------------- */
+  searchForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var city = cityInput.value.trim();
+    if (!city) {
+      showStatus('Please type a city name first.', 'error');
+      cityInput.focus();
+      return;
+    }
+    loadCity(city);
+  });
+
+  geoBtn.addEventListener('click', function () {
+    if (!hasApiKey()) {
+      showStatus('Add your OpenWeatherMap API key above first — live weather needs it.', 'info');
+      keyInput.focus();
+      return;
+    }
+    if (!('geolocation' in navigator)) {
+      showStatus('Geolocation is not supported in this browser. Search a city by name instead.', 'error');
+      return;
+    }
+    hideStatus();
+    showLoading(true);
+    navigator.geolocation.getCurrentPosition(
+      function (pos) { loadByCoords(pos.coords.latitude, pos.coords.longitude); },
+      function (err) {
+        showLoading(false);
+        if (err && err.code === 1) {
+          showStatus('Location permission was denied. Allow location access for this page, or search a city by name instead.', 'error');
+        } else if (err && err.code === 3) {
+          showStatus('Finding your location timed out. Try again, or search a city by name instead.', 'error');
+        } else {
+          showStatus('Could not get your location. Search a city by name instead.', 'error');
+        }
+      },
+      { timeout: 10000 }
+    );
+  });
+
+  keyForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var key = keyInput.value.trim();
+    if (!key) {
+      keyError.classList.remove('hidden');
+      keyInput.focus();
+      return;
+    }
+    keyError.classList.add('hidden');
+    writeStorage(STORAGE_KEYS.apiKey, key);
+    keyInput.value = '';
+    syncKeyUI();
+    hideStatus();
+    showStatus('API key saved. Loading the weather for ' + DEFAULT_CITY + '…', 'info');
+    loadCity(DEFAULT_CITY);
+  });
+  document.getElementById('changeKeyBtn').addEventListener('click', function () {
+    removeStorage(STORAGE_KEYS.apiKey);
+    syncKeyUI();
+    showStatus('API key removed. Paste a new key above to keep using live weather.', 'info');
+  });
+
+  function setUnit(next) {
+    unit = next;
+    writeStorage(STORAGE_KEYS.unit, next);
+    unitCBtn.className = 'px-3 py-2 text-sm font-semibold ' + (next === 'C' ? 'bg-accent text-white' : 'hover:text-accent');
+    unitFBtn.className = 'px-3 py-2 text-sm font-semibold ' + (next === 'F' ? 'bg-accent text-white' : 'hover:text-accent');
+    if (lastCurrent) { renderAll(); } // re-render saved data — no new API call
+  }
+  unitCBtn.addEventListener('click', function () { setUnit('C'); });
+  unitFBtn.addEventListener('click', function () { setUnit('F'); });
+
+  function updateThemeBtn() {
+    var dark = document.documentElement.classList.contains('dark');
+    themeBtn.innerHTML = dark ? '&#127769; Dark' : '&#9728;&#65039; Light';
+  }
+  themeBtn.addEventListener('click', function () {
+    var dark = document.documentElement.classList.toggle('dark');
+    writeStorage(STORAGE_KEYS.theme, dark ? 'dark' : 'light');
+    updateThemeBtn();
+  });
+
+  function syncKeyUI() {
+    if (hasApiKey()) {
+      keyCard.classList.add('hidden');
+      keySavedNote.classList.remove('hidden');
+    } else {
+      keyCard.classList.remove('hidden');
+      keySavedNote.classList.add('hidden');
+    }
+  }
+
+  /* ---------------- init ---------------- */
+  var savedUnit = readStorage(STORAGE_KEYS.unit);
+  if (savedUnit === 'F' || savedUnit === 'C') { unit = savedUnit; }
+  setUnit(unit);
+  updateThemeBtn();
+  syncKeyUI();
+  renderFavourites();
+  // If a key is already saved, load the home city straight away.
+  // Otherwise the page still shows its full layout plus the key prompt.
+  if (hasApiKey()) { loadCity(DEFAULT_CITY); }
+})();
+</script>
+</body>
+</html>
