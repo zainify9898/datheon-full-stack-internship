@@ -14,10 +14,16 @@ All 4 mandatory tasks for the Datheon Full Stack Web Development Internship
 
 ## Live deployments
 
-- Task 1 — Portfolio: _(GitHub Pages link to be added)_
-- Task 2 — To-Do App: _(link to be added)_
-- Task 3 — Weather App: _(link to be added)_
-- Task 4 — Task Manager: backend on Render, frontend on Vercel _(links to be added)_
+All 5 projects are live on Vercel (free Hobby plan), deployed Dec 5, 2026:
+
+- Task 1 — Portfolio: https://datheon-full-stack-internship-task1.vercel.app/
+- Task 2 — To-Do App: https://datheon-full-stack-internship-task2.vercel.app/
+- Task 3 — Weather App: https://datheon-full-stack-internship-task3.vercel.app/
+- Task 4 — Task Manager API (Express + MongoDB Atlas): https://datheon-full-stack-internship.vercel.app — health check: `/api/health`
+- Task 4 — Task Manager app (React/Vite): https://datheon-full-stack-internship-front.vercel.app/
+
+Note: Vercel truncates long project names in `.vercel.app` domains, so the
+Task 4 frontend domain is `...-front.vercel.app` (not `...-frontend`).
 
 ## Task 4 — running locally
 
